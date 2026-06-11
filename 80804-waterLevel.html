@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>裝飲料水位變化模擬器</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; background-color: #f0f8ff; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: 20px; width: 400px; }
+        .input-group { margin-bottom: 10px; }
+        label { display: inline-block; width: 100px; }
+        input { width: 80px; }
+        button { padding: 8px 16px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 4px; }
+        button:hover { background-color: #0056b3; }
+        
+        /* 杯子繪製區域 */
+        #cup-stage { margin-top: 30px; position: relative; height: 350px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+        
+        .cup-part { border: 2px solid #333; border-top: none; position: relative; transition: height 0.3s; overflow: hidden; }
+        .top-part { border-top: 1px dashed #ccc; } /* 上方開口 */
+        
+        .water { position: absolute; bottom: 0; left: 0; width: 100%; background-color: rgba(0, 191, 255, 0.7); transition: height 0.5s ease-out; }
+        
+        .stats { margin-top: 20px; border-top: 1px solid #eee; padding-top: 10px; }
+        .highlight { color: #d9534f; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>裝飲料水位模擬器</h1>
+    <p>根據 APCS o711 題目幾何結構設計</p>
+
+    <div class="container">
+        <h3>1. 設定杯子規格 (cm)</h3>
+        <div class="input-group">
+            <label>w1 (下寬):</label> <input type="number" id="w1" value="10">
+            <label>h1 (下高):</label> <input type="number" id="h1" value="10">
+        </div>
+        <div class="input-group">
+            <label>w2 (上寬):</label> <input type="number" id="w2" value="5">
+            <label>h2 (上高):</label> <input type="number" id="h2" value="10">
+        </div>
+        <button onclick="initCup()">重新設定杯子</button>
+
+        <hr>
+
+        <h3>2. 倒入飲料 (cm³)</h3>
+        <div class="input-group">
+            <label>容量 v:</label> <input type="number" id="v_input" value="100">
+            <button onclick="pourWater()">倒入飲料</button>
+            <button onclick="resetWater()" style="background-color: #6c757d;">清空</button>
+        </div>
+
+        <div class="stats">
+            <div>當前總水量: <span id="cur_vol">0</span> cm³</div>
+            <div>當前總水位: <span id="cur_height">0</span> cm</div>
+            <div>本次上升高度: <span id="last_inc" class="highlight">0</span> cm</div>
+        </div>
+    </div>
+
+    <!-- 視覺化圖形 -->
+    <div id="cup-stage">
+        <div id="visual-top" class="cup-part top-part">
+            <div id="water-top" class="water"></div>
+        </div>
+        <div id="visual-bottom" class="cup-part">
+            <div id="water-bottom" class="water"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentVolume = 0;
+        let w1, w2, h1, h2;
+        const SCALE = 10; // 繪圖比例
+
+        function initCup() {
+            w1 = parseFloat(document.getElementById('w1').value);
+            w2 = parseFloat(document.getElementById('w2').value);
+            h1 = parseFloat(document.getElementById('h1').value);
+            h2 = parseFloat(document.getElementById('h2').value);
+
+            const vTop = document.getElementById('visual-top');
+            const vBottom = document.getElementById('visual-bottom');
+
+            // 設定 CSS 寬度與高度
+            vTop.style.width = (w2 * SCALE) + 'px';
+            vTop.style.height = (h2 * SCALE) + 'px';
+            vBottom.style.width = (w1 * SCALE) + 'px';
+            vBottom.style.height = (h1 * SCALE) + 'px';
+
+            resetWater();
+        }
+
+        function calculateHeight(vol) {
+            let volBottomMax = w1 * w1 * h1;
+            let volTopMax = w2 * w2 * h2;
+            let totalMaxVol = volBottomMax + volTopMax;
+
+            // 水杯滿時水位不再上升 [1]
+            if (vol >= totalMaxVol) return h1 + h2;
+            
+            if (vol <= volBottomMax) {
+                return vol / (w1 * w1);
+            } else {
+                return h1 + (vol - volBottomMax) / (w2 * w2);
+            }
+        }
+
+        function pourWater() {
+            let v = parseFloat(document.getElementById('v_input').value);
+            if (isNaN(v) || v <= 0) return;
+
+            let oldHeight = calculateHeight(currentVolume);
+            currentVolume += v;
+            let newHeight = calculateHeight(currentVolume);
+            
+            // 更新數據顯示
+            let totalMaxVol = (w1 * w1 * h1) + (w2 * w2 * h2);
+            let displayVol = Math.min(currentVolume, totalMaxVol);
+            
+            document.getElementById('cur_vol').innerText = displayVol.toFixed(2);
+            document.getElementById('cur_height').innerText = newHeight.toFixed(2);
+            document.getElementById('last_inc').innerText = (newHeight - oldHeight).toFixed(2);
+
+            updateWaterVisual(newHeight);
+        }
+
+        function updateWaterVisual(height) {
+            const waterTop = document.getElementById('water-top');
+            const waterBottom = document.getElementById('water-bottom');
+
+            if (height <= h1) {
+                waterBottom.style.height = (height * SCALE) + 'px';
+                waterTop.style.height = '0px';
+            } else {
+                waterBottom.style.height = (h1 * SCALE) + 'px';
+                waterTop.style.height = ((height - h1) * SCALE) + 'px';
+            }
+        }
+
+        function resetWater() {
+            currentVolume = 0;
+            document.getElementById('cur_vol').innerText = '0';
+            document.getElementById('cur_height').innerText = '0';
+            document.getElementById('last_inc').innerText = '0';
+            updateWaterVisual(0);
+        }
+
+        // 初始化
+        initCup();
+    </script>
+</body>
+</html>
